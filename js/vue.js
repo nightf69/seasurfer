@@ -1,0 +1,35 @@
+// La caméra : derrière le surfeur et du côté de la plage, dans le tube avec lui, face à lui pour l'accueil et la fin.
+import { V, borne, mel, doux, vers } from './outils.js';
+export class Vue {
+  constructor(cam) { this.cam = cam; this.mode = 'jeu'; this.fov = 64; this.t = 0; this.plan = 0; this.roule = 0; this.net = true; this.k = 1; this.tube = 0; this.u = 0; this.v = 0; this.bouche = 0; this.y = 0; this.oeil = V(); this.but = V(); }
+  aller(mode, net = true) { this.mode = mode; this.t = 0; this.plan = 0; this.net = net; this.p0 = this.cam.position.clone(); this.b0 = this.but.clone(); this.k = net ? 1 : 0; }
+  /** Écrit un point du repère de la vague. */
+  mettre(o, u, v, y) { return o.set(-this.c * v, y, -u); }
+  /** L'œil reste hors de l'eau et devant le rideau de la lèvre. */
+  degager(oe, W, c) { const u = -oe.z; let v = -c * oe.x; const l = W.ligne(u, this._l ||= {}); if (l.s < 0 && W.jet(u) > .2) v = Math.max(v, W.lire(l, 50, 0) * l.H + 1.4); oe.x = -c * v; oe.y = Math.max(oe.y, W.dessus(u, v) + .6); }
+  /** Vise à gauche du sujet, pour qu'il tombe au milieu de la place laissée libre par le panneau. */
+  cadrer(oe, but, fov, part = 1) { if (innerWidth <= 900) return; const d = oe.distanceTo(but), x = but.x - oe.x, z = but.z - oe.z, n = Math.hypot(x, z) || 1, e = d * Math.tan(fov * Math.PI / 360) * innerWidth / innerHeight * .34 * part; but.x += z / n * e; but.z -= x / n * e; }
+  /** La lèvre passe-t-elle entre l'œil (u, v, y) et le surfeur (su, sv, sy) ? */
+  cache(W, u, v, y, su, sv, sy) {
+    const l = this._r ||= {}, N = 18; let a = v, b = y; for (let i = 1; i <= N; i++) { const t = i / N * .96, p = v + (sv - v) * t, q = y + (sy - y) * t; W.ligne(u + (su - u) * (t - .48 / N), l); if (l.s < .2) for (let j = 24; j < 50; j++) { const x1 = W.lire(l, j, 0) * l.H, y1 = W.lire(l, j, 1) * l.H, dx = W.lire(l, j + 1, 0) * l.H - x1, dy = W.lire(l, j + 1, 1) * l.H - y1, d = (p - a) * dy - (q - b) * dx; if (Math.abs(d) < 1e-9) continue; const k = ((x1 - a) * dy - (y1 - b) * dx) / d, r = ((x1 - a) * (q - b) - (y1 - b) * (p - a)) / d; if (k >= 0 && k < 1 && r >= 0 && r < 1) return true; } a = p; b = q; } return false;
+  }
+  maj(dt, s, W) {
+    this.t += dt; const { cam } = this, m = this.mode, c = this.c = s.cote, neuf = this.net, su = -s.p.z, sv = -c * s.p.x, sy = s.p.y, H = W.haut(su), oe = this._o ||= V(), but = this._b ||= V(); let fov = 62, rol = 0;
+    this.v = neuf ? sv : vers(this.v, sv, 4.5, dt); this.y = neuf ? sy : vers(this.y, sy, s.air ? 7 : 4, dt); this.vit = neuf ? s.vu : vers(this.vit, s.vu, 3, dt);
+    if (m === 'jeu') {
+      this.tube = neuf ? 0 : vers(this.tube, s.chute ? 0 : Math.max(doux(.15, .8, s.couvert), this.bouche > 0 ? 1 : 0), this.bouche > 0 ? 8 : s.couvert > .5 ? 4.5 : 2.2, dt); const T = this.tube, houle = doux(.99, .3, s.couche), vite = borne((this.vit - 4) / 9), pli = this.pli = vers(neuf ? 0 : this.pli, doux(.5, .75, W.jet(su)) * doux(1.3, .3, s.sigma) * (1 - doux(.2, .8, s.couche)) * (s.chute ? 0 : 1), 2.5, neuf ? 9 : dt) * (1 - T), d = mel(mel(mel(5.4, 4.6 + .8 * vite, houle), 2.3, pli), 2.5, T), ub = su - d, l = W.ligne(ub, this._l ||= {}); const lib = l.s < 0 ? W.lire(l, 50, 0) * l.H : -9; // bout de la lèvre au droit de la caméra
+      const hors = Math.max(this.v + mel(4.6, 2.3 + 1.5 * pli, houle) + (s.chute ? 2 : 0), W.jet(ub) > .25 && l.s < -.1 ? lib + 1.0 : -9), v = mel(hors, this.v + .35, T); let y = mel(mel(1.75, 1.55 + this.y * .62, houle) + (s.air ? .4 : 0), Math.min(this.y + .95, W.haut(ub) * .60), T); const sol = W.dessus(ub, v) + .55; if (T < .4 && y < sol) y = mel(sol, y, T / .4); if (T > .3) y = Math.max(y, .75);
+      const yh = Math.max(1.55 + this.y * .62, W.dessus(ub, hors) + .55); this.bouche = !s.chute && !s.air && s.couche < .1 && this.cache(W, ub, hors, yh, su, sv, sy + .8) ? .7 : Math.max(0, (neuf ? 0 : this.bouche) - dt); // la lèvre lui bouche la vue : elle passe de l'autre côté du rideau
+      this.mettre(oe, ub, v, y); const etroit = doux(1.25, .6, innerWidth / innerHeight), av = mel(6.5, 1.0, etroit); this.mettre(but, su + mel(mel(3.2, .4, etroit), av, houle), mel(this.v - mel(mel(1.8, .2, etroit), mel(.55, 0, etroit), houle), this.v + .25, T), mel(mel(1.2, .55 + this.y * .70, houle), this.y * .55 + .75, T)); fov = mel(mel(mel(60, 74, vite), 82, T), 86, etroit); rol = -s.incl * .09 * (1 - T * .5); if (s.chute) this.mettre(but, su, sv, Math.max(.4, sy + .3));
+    } else if (m === 'titre') { // trois plans qui tournent : depuis l'épaule, depuis la plage, au téléobjectif. Le surfeur reste à droite, le panneau est à gauche.
+      const q = this.plan, D = [9, 8, 8][q]; if (this.t > D) { this.t = 0; this.plan = (q + 1) % 3; this.net = true; return this.maj(0, s, W); } const k = this.t / D, T = this.tube = neuf ? doux(.2, .8, s.couvert) : vers(this.tube, doux(.2, .8, s.couvert), 2, dt);
+      if (q === 0) { this.mettre(oe, su + mel(7.6, 6.4, k), this.v + mel(3.0, 2.2, k), 1.35 + this.y * .3); this.mettre(but, su, this.v, .9 + this.y * .75); fov = 50; } else if (q === 1) { this.mettre(oe, su + mel(mel(4.5, 1.5, k), 6.5, T), this.v + mel(8.2, 5.2, T), 1.6); this.mettre(but, su, this.v - .5, 1.05 + this.y * .45); fov = 50; } else { this.mettre(oe, su + mel(mel(15, 11, k), 16, T), this.v + mel(13, 9, T), 2.1); this.mettre(but, su, this.v - .8, 1.7); fov = 34; }
+      this.degager(oe, W, c); this.cadrer(oe, but, fov); }
+    else if (m === 'calibrage') { this.mettre(oe, su - 5.4, this.v + 2.6, sy + 1.5); this.mettre(but, su + 2.4, this.v + .1, sy + .85); fov = 50; this.degager(oe, W, c); this.cadrer(oe, but, fov, .5); }
+    else { const a = Math.sin(this.t * .25 + .4) * .5 + .75, T = this.tomb = neuf ? 0 : vers(this.tomb || 0, s.chute ? 1 : 0, 1.6, dt), u = mel(su, Math.max(su, W.uB + 1.5), T), v = mel(this.v, 1.2, T); // après une chute, la caméra lâche le surfeur et suit la vague qui continue
+      this.mettre(oe, u + mel(Math.cos(a) * 5.0, 8, T), v + mel(Math.sin(a) * 4.6 + 1.2, 6.5, T), mel(1.5 + sy * .5, 1.9, T)); this.mettre(but, u, v, mel(sy + .75, 1.5, T)); fov = 48; this.degager(oe, W, c); this.cadrer(oe, but, fov); }
+    if (neuf) { this.oeil.copy(oe); this.but.copy(but); } else { const r = 1 - Math.exp(-dt * (m === 'jeu' ? 9 : 5)); // le long de la vague, la caméra colle au surfeur ; de côté et en hauteur, elle suit avec souplesse
+      const dz = -su - (this.zs ?? -su); this.oeil.z += dz; this.but.z += dz; this.oeil.lerp(oe, r); this.but.lerp(but, r); } this.zs = -su; cam.position.copy(this.oeil); const vise = this._v ||= V(); vise.copy(this.but); if (this.k < 1) { this.k = Math.min(1, this.k + dt / 1.3); const k = doux(0, 1, this.k); cam.position.lerpVectors(this.p0, this.oeil, k); vise.lerpVectors(this.b0, this.but, k); }
+    this.fov = neuf ? fov : vers(this.fov, fov, 3, dt); this.roule = neuf ? rol : vers(this.roule, rol, 5, dt); if (Math.abs(cam.fov - this.fov) > .02) { cam.fov = this.fov; cam.updateProjectionMatrix(); } cam.up.set(0, 1, 0); cam.lookAt(vise); cam.rotateZ(this.roule); cam.updateMatrixWorld(); this.net = false;
+  }
+}
